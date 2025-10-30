@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador FPGA - Funcionamiento Detallado</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0e27;
+            color: white;
+            padding: 20px;
+        }
+        .container { max-width: 1800px; margin: 0 auto; }
+        h1 { text-align: center; color: #3b82f6; margin-bottom: 10px; font-size: 2em; }
+        .subtitle { text-align: center; color: #94a3b8; margin-bottom: 20px; }
+        
+        .panel {
+            background: rgba(15, 23, 42, 0.9);
+            border: 2px solid #3b82f6;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .panel-title {
+            font-size: 1.2em;
+            color: #3b82f6;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #3b82f6;
+            padding-bottom: 8px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        
+        button {
+            padding: 12px 24px;
+            border: 2px solid;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            transition: all 0.2s;
+        }
+        
+        button:hover { transform: scale(1.05); }
+        .btn-start { background: #10b981; color: white; border-color: #10b981; }
+        .btn-stop { background: #ef4444; color: white; border-color: #ef4444; }
+        .btn-reset { background: #6b7280; color: white; border-color: #6b7280; }
+        
+        /* Diagrama de flujo visual */
+        .diagrama-flujo {
+            display: grid;
+            grid-template-columns: 250px 80px 250px 80px 250px 80px 250px;
+            gap: 10px;
+            align-items: center;
+            margin: 20px 0;
+            padding: 20px;
+            background: #1e293b;
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+        
+        .componente-flujo {
+            background: #334155;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 3px solid;
+            min-height: 150px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .componente-flujo.activo {
+            animation: pulso 1s ease-in-out infinite;
+            box-shadow: 0 0 25px currentColor;
+        }
+        
+        @keyframes pulso {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+        
+        .componente-icono { font-size: 2.5em; margin-bottom: 10px; }
+        .componente-nombre { font-weight: bold; font-size: 1.1em; margin-bottom: 8px; }
+        .componente-valor { 
+            font-size: 1.8em; 
+            font-weight: bold; 
+            margin: 10px 0;
+            font-family: monospace;
+        }
+        .componente-info { 
+            font-size: 0.85em; 
+            color: #94a3b8; 
+            line-height: 1.4;
+        }
+        
+        .flecha-flujo {
+            font-size: 3em;
+            text-align: center;
+            color: #fbbf24;
+            font-weight: bold;
+        }
+        
+        .flecha-flujo.activa {
+            animation: mover 0.8s ease-in-out infinite;
+        }
+        
+        @keyframes mover {
+            0%, 100% { transform: translateX(0); }
+            50% { transform: translateX(15px); }
+        }
+        
+        .flecha-label {
+            font-size: 0.35em;
+            color: #cbd5e1;
+            margin-top: -15px;
+        }
+        
+        /* Estado detallado */
+        .estado-detalle {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .estado-actual {
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 8px;
+            text-align: center;
+            border: 4px solid;
+        }
+        
+        .estado-nombre {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        
+        .estado-numero {
+            font-size: 1.1em;
+            opacity: 0.7;
+            margin-bottom: 15px;
+        }
+        
+        .estado-tiempo {
+            font-size: 0.9em;
+            color: #94a3b8;
+        }
+        
+        .estado-info {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid #475569;
+        }
+        
+        .info-titulo {
+            font-size: 1.1em;
+            color: #fbbf24;
+            margin-bottom: 12px;
+            font-weight: bold;
+        }
+        
+        .info-paso {
+            background: rgba(59, 130, 246, 0.15);
+            padding: 12px;
+            margin: 8px 0;
+            border-left: 4px solid #3b82f6;
+            border-radius: 3px;
+            line-height: 1.6;
+        }
+        
+        .info-paso strong { color: #3b82f6; }
+        
+        /* Señales de control */
+        .señales-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+            margin: 15px 0;
+        }
+        
+        .señal {
+            background: #1e293b;
+            padding: 12px;
+            border-radius: 6px;
+            border-left: 4px solid;
+        }
+        
+        .señal-nombre {
+            font-weight: bold;
+            font-size: 0.95em;
+            margin-bottom: 5px;
+        }
+        
+        .señal-valor {
+            font-size: 1.8em;
+            font-weight: bold;
+            margin: 8px 0;
+            font-family: monospace;
+        }
+        
+        .señal-estado {
+            font-size: 0.85em;
+            padding: 4px 8px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 3px;
+            display: inline-block;
+        }
+        
+        /* Memorias */
+        .memoria-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .memoria {
+            background: #1e293b;
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid;
+        }
+        
+        .memoria-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #475569;
+        }
+        
+        .memoria-stats {
+            font-size: 0.85em;
+            color: #94a3b8;
+            margin-bottom: 12px;
+        }
+        
+        .celdas {
+            display: grid;
+            grid-template-columns: repeat(16, 1fr);
+            gap: 2px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .celda {
+            aspect-ratio: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 3px;
+            font-size: 9px;
+            font-weight: bold;
+            transition: all 0.3s;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .celda-addr { font-size: 6px; opacity: 0.5; }
+        
+        .celda:hover {
+            transform: scale(1.3);
+            z-index: 100;
+            box-shadow: 0 0 15px currentColor;
+        }
+        
+        .celda.activa {
+            transform: scale(1.5);
+            z-index: 1000;
+            border: 3px solid #fbbf24;
+            box-shadow: 0 0 30px #fbbf24;
+        }
+        
+        .celda.lectura { animation: efecto-lectura 0.6s ease-out; }
+        .celda.escritura { animation: efecto-escritura 0.6s ease-out; }
+        
+        @keyframes efecto-lectura {
+            0% { box-shadow: 0 0 0 0 currentColor; }
+            100% { box-shadow: 0 0 25px 15px transparent; }
+        }
+        
+        @keyframes efecto-escritura {
+            0% { transform: scale(0) rotate(0deg); }
+            50% { transform: scale(1.7) rotate(180deg); }
+            100% { transform: scale(1) rotate(360deg); }
+        }
+        
+        /* LFSR detallado */
+        .lfsr-detalle {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border: 2px solid #8b5cf6;
+        }
+        
+        .lfsr-bits {
+            display: flex;
+            gap: 5px;
+            margin: 15px 0;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .lfsr-bit {
+            width: 45px;
+            height: 45px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #334155;
+            border: 2px solid #8b5cf6;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 1.3em;
+        }
+        
+        .lfsr-operacion {
+            text-align: center;
+            margin: 15px 0;
+            font-size: 1.1em;
+            color: #fbbf24;
+        }
+        
+        /* Historial */
+        .historial {
+            background: #1e293b;
+            padding: 15px;
+            border-radius: 8px;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        
+        .historial-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: rgba(59, 130, 246, 0.1);
+            border-left: 3px solid;
+            border-radius: 3px;
+            font-size: 0.9em;
+        }
+        
+        .historial-item.lectura { border-color: #3b82f6; }
+        .historial-item.escritura { border-color: #10b981; }
+        .historial-item.sistema { border-color: #fbbf24; }
+        
+        @media (max-width: 1400px) {
+            .diagrama-flujo { 
+                grid-template-columns: 1fr;
+                text-align: center;
+            }
+            .flecha-flujo { transform: rotate(90deg); }
+            .estado-detalle { grid-template-columns: 1fr; }
+            .memoria-container { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 SIMULADOR FPGA - TRANSFERENCIA ROM → RAM CON ANÁLISIS DETALLADO</h1>
+        <p class="subtitle">Cyclone III DE0 | FSM de 5 Estados | Direccionamiento Aleatorio LFSR</p>
+
+        <div class="panel">
+            <div class="controls">
+                <button class="btn-start" id="btnInicio" onclick="toggleEjecucion()">▶ INICIAR</button>
+                <button class="btn-reset" onclick="reiniciar()">🔄 REINICIAR</button>
+                <label style="margin-left: auto; display: flex; align-items: center; gap: 10px; color: #cbd5e1;">
+                    Velocidad: 
+                    <input type="range" min="500" max="3000" value="1500" step="250" style="width: 150px;"
+                           oninput="velocidad = this.value; document.getElementById('velLabel').textContent = (this.value/1000).toFixed(1) + 's'">
+                    <span id="velLabel" style="font-weight: bold;">1.5s</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🔄 DIAGRAMA DE FLUJO - RUTA COMPLETA DE LOS DATOS</div>
+            <div class="diagrama-flujo">
+                <div class="componente-flujo" id="compFSM" style="border-color: #fbbf24;">
+                    <div class="componente-icono">🎛️</div>
+                    <div class="componente-nombre">FSM</div>
+                    <div class="componente-info">Máquina de Estados<br>Controla todo el flujo</div>
+                </div>
+                
+                <div class="flecha-flujo" id="flecha0">
+                    ↓
+                    <div class="flecha-label">señales control</div>
+                </div>
+                
+                <div class="componente-flujo" id="compROM" style="border-color: #3b82f6;">
+                    <div class="componente-icono">📦</div>
+                    <div class="componente-nombre">ROM</div>
+                    <div class="componente-valor" id="valorROM">--</div>
+                    <div class="componente-info">Lectura secuencial<br>Dir: <span id="dirROMComp">00</span></div>
+                </div>
+                
+                <div class="flecha-flujo" id="flecha1">
+                    →
+                    <div class="flecha-label">dato leído</div>
+                </div>
+                
+                <div class="componente-flujo" id="compLFSR" style="border-color: #8b5cf6;">
+                    <div class="componente-icono">🎲</div>
+                    <div class="componente-nombre">LFSR</div>
+                    <div class="componente-valor" id="valorLFSR">--</div>
+                    <div class="componente-info">Generador aleatorio<br>x⁸+x⁶+1</div>
+                </div>
+                
+                <div class="flecha-flujo" id="flecha2">
+                    →
+                    <div class="flecha-label">dir. aleatoria</div>
+                </div>
+                
+                <div class="componente-flujo" id="compRAM" style="border-color: #10b981;">
+                    <div class="componente-icono">💾</div>
+                    <div class="componente-nombre">RAM</div>
+                    <div class="componente-valor" id="valorRAM">--</div>
+                    <div class="componente-info">Escritura/Lectura<br>Dir: <span id="dirRAMComp">00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">📊 ESTADO ACTUAL DE LA FSM</div>
+            <div class="estado-detalle">
+                <div class="estado-actual" id="estadoCard" style="border-color: #6b7280;">
+                    <div class="estado-nombre" id="estadoNombre">ESPERA</div>
+                    <div class="estado-numero" id="estadoNumero">Estado 0</div>
+                    <div class="estado-tiempo">Duración: <span id="duracion">--</span></div>
+                </div>
+                
+                <div class="estado-info">
+                    <div class="info-titulo">📖 ¿Qué sucede en este estado?</div>
+                    <div id="estadoDescripcion">
+                        <div class="info-paso">
+                            El sistema está esperando la señal de inicio. Presiona <strong>INICIAR</strong> para comenzar la transferencia de datos.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">⚡ SEÑALES DE CONTROL EN TIEMPO REAL</div>
+            <div class="señales-grid">
+                <div class="señal" style="border-color: #3b82f6;">
+                    <div class="señal-nombre" style="color: #3b82f6;">hab_rom</div>
+                    <div class="señal-valor" id="habRom">0</div>
+                    <div class="señal-estado" id="estadoHabRom">Inactivo</div>
+                </div>
+                
+                <div class="señal" style="border-color: #10b981;">
+                    <div class="señal-nombre" style="color: #10b981;">escribir_ram</div>
+                    <div class="señal-valor" id="wrRam">0</div>
+                    <div class="señal-estado" id="estadoWrRam">Inactivo</div>
+                </div>
+                
+                <div class="señal" style="border-color: #10b981;">
+                    <div class="señal-nombre" style="color: #10b981;">hab_ram</div>
+                    <div class="señal-valor" id="habRam">0</div>
+                    <div class="señal-estado" id="estadoHabRam">Inactivo</div>
+                </div>
+                
+                <div class="señal" style="border-color: #8b5cf6;">
+                    <div class="señal-nombre" style="color: #8b5cf6;">hab_lfsr</div>
+                    <div class="señal-valor" id="habLfsr">0</div>
+                    <div class="señal-estado" id="estadoHabLfsr">Inactivo</div>
+                </div>
+                
+                <div class="señal" style="border-color: #f59e0b;">
+                    <div class="señal-nombre" style="color: #f59e0b;">dir_rom</div>
+                    <div class="señal-valor" id="dirRom">00</div>
+                    <div class="señal-estado">Dec: <span id="decRom">0</span></div>
+                </div>
+                
+                <div class="señal" style="border-color: #f59e0b;">
+                    <div class="señal-nombre" style="color: #f59e0b;">dir_ram</div>
+                    <div class="señal-valor" id="dirRam">00</div>
+                    <div class="señal-estado">Dec: <span id="decRam">0</span></div>
+                </div>
+                
+                <div class="señal" style="border-color: #ec4899;">
+                    <div class="señal-nombre" style="color: #ec4899;">dato</div>
+                    <div class="señal-valor" id="dato">00</div>
+                    <div class="señal-estado">Bin: <span id="binDato">00000000</span></div>
+                </div>
+                
+                <div class="señal" style="border-color: #fbbf24;">
+                    <div class="señal-nombre" style="color: #fbbf24;">Progreso</div>
+                    <div class="señal-valor" id="progreso">0/256</div>
+                    <div class="señal-estado"><span id="porcentaje">0%</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lfsr-detalle">
+            <div class="panel-title" style="color: #8b5cf6; border-color: #8b5cf6;">
+                🎲 REGISTRO LFSR - GENERACIÓN DE DIRECCIONES ALEATORIAS
+            </div>
+            <p style="color: #cbd5e1; margin: 10px 0; line-height: 1.6;">
+                <strong>Polinomio:</strong> x⁸ + x⁶ + 1 │ 
+                <strong>Operación:</strong> Bit de realimentación = bit[7] XOR bit[5]
+            </p>
+            
+            <div class="lfsr-bits">
+                <div class="lfsr-bit">Bit 7<br><span id="bit7" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 6<br><span id="bit6" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 5<br><span id="bit5" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 4<br><span id="bit4" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 3<br><span id="bit3" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 2<br><span id="bit2" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 1<br><span id="bit1" style="font-size: 1.5em;">0</span></div>
+                <div class="lfsr-bit">Bit 0<br><span id="bit0" style="font-size: 1.5em;">0</span></div>
+            </div>
+            
+            <div class="lfsr-operacion" id="lfsrOp">
+                Esperando activación...
+            </div>
+            
+            <p style="color: #94a3b8; font-size: 0.9em; margin-top: 10px; line-height: 1.6;">
+                <strong>Funcionamiento:</strong> Cada vez que hab_lfsr=1, el registro se desplaza una posición a la izquierda.
+                El bit más significativo (bit7) y el bit5 se combinan con XOR para generar el nuevo bit0.
+                Esto produce una secuencia pseudo-aleatoria de 255 valores únicos (evita 0x00).
+            </p>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">💾 VISUALIZACIÓN DE MEMORIAS</div>
+            <div class="memoria-container">
+                <div class="memoria" style="border-color: #3b82f6;">
+                    <div class="memoria-header">
+                        <h3 style="color: #3b82f6;">📦 ROM</h3>
+                        <span style="color: #64748b;">256 bytes</span>
+                    </div>
+                    <div class="memoria-stats">
+                        Acceso: Secuencial │ Patrones: 0-63, AA, 55, FF
+                    </div>
+                    <div class="celdas" id="romCeldas"></div>
+                </div>
+
+                <div class="memoria" style="border-color: #10b981;">
+                    <div class="memoria-header">
+                        <h3 style="color: #10b981;">💾 RAM</h3>
+                        <span style="color: #64748b;">256 bytes</span>
+                    </div>
+                    <div class="memoria-stats">
+                        Acceso: Aleatorio │ Escritas: <span id="ramEscritas">0</span> / 256
+                    </div>
+                    <div class="celdas" id="ramCeldas"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">📋 HISTORIAL DE OPERACIONES</div>
+            <div class="historial" id="historial"></div>
+        </div>
+    </div>
+
+    <script>
+        let ROM = new Array(256);
+        let RAM = new Array(256).fill(0);
+        let estado = 0, dirROM = 0, dirRAM = 0, dato = 0;
+        let ejecutando = false, velocidad = 1500;
+        let lfsr = 170; // Semilla LFSR
+        let timer = null;
+        
+        const estadosInfo = [
+            {
+                nombre: "ESPERA",
+                color: "#6b7280",
+                desc: `<div class="info-paso"><strong>Estado inicial:</strong> El sistema permanece aquí hasta recibir señal de inicio.</div>
+                       <div class="info-paso"><strong>Señales:</strong> Todas en 0 (inactivas).</div>
+                       <div class="info-paso"><strong>Siguiente:</strong> Al iniciar → LEER_ROM</div>`
+            },
+            {
+                nombre: "LEER ROM",
+                color: "#3b82f6",
+                desc: `<div class="info-paso"><strong>Acción:</strong> Lee dato de ROM[dir_rom].</div>
+                       <div class="info-paso"><strong>Señal activa:</strong> hab_rom = 1</div>
+                       <div class="info-paso"><strong>Resultado:</strong> Dato leído → registro interno</div>
+                       <div class="info-paso"><strong>Siguiente:</strong> Automático → ESCRIBIR_RAM</div>`
+            },
+            {
+                nombre: "ESCRIBIR RAM",
+                color: "#10b981",
+                desc: `<div class="info-paso"><strong>Acción:</strong> Escribe dato en RAM[dir_ram_aleatoria].</div>
+                       <div class="info-paso"><strong>Señales activas:</strong> escribir_ram=1, hab_ram=1, hab_lfsr=1</div>
+                       <div class="info-paso"><strong>LFSR genera:</strong> Nueva dirección aleatoria</div>
+                       <div class="info-paso"><strong>Siguiente:</strong> Automático → LEER_RAM</div>`
+            },
+            {
+                nombre: "LEER RAM",
+                color: "#8b5cf6",
+                desc: `<div class="info-paso"><strong>Acción:</strong> Lee dato de RAM[dir_ram] para verificar.</div>
+                       <div class="info-paso"><strong>Señal activa:</strong> hab_ram = 1</div>
+                       <div class="info-paso"><strong>Verificación:</strong> Compara dato leído con el escrito</div>
+                       <div class="info-paso"><strong>Siguiente:</strong> Automático → MOSTRAR</div>`
+            },
+            {
+                nombre: "MOSTRAR",
+                color: "#f59e0b",
+                desc: `<div class="info-paso"><strong>Acción:</strong> Mantiene dato visible durante tiempo definido.</div>
+                       <div class="info-paso"><strong>Incrementa:</strong> dir_rom + 1 (siguiente dato ROM)</div>
+                       <div class="info-paso"><strong>Condición:</strong> Si dir_rom < 255 → LEER_ROM, sino → ESPERA</div>
+                       <div class="info-paso"><strong>Resultado:</strong> Transferencia completa de 256 bytes</div>`
+            }
+        ];
+        
+        // Inicializar ROM
+        for (let i = 0; i < 64; i++) ROM[i] = i;
+        for (let i = 64; i < 128; i++) ROM[i] = 0xAA;
+        for (let i = 128; i < 192; i++) ROM[i] = 0x55;
+        for (let i = 192; i < 256; i++) ROM[i] = 0xFF;
+        
+        function hex(n) { return n.toString(16).toUpperCase().padStart(2, '0'); }
+        function bin(n) { return n.toString(2).padStart(8, '0'); }
+        
+        function log(msg, tipo = 'sistema') {
+            const h = document.getElementById('historial');
+            const div = document.createElement('div');
+            div.className = `historial-item ${tipo}`;
+            div.textContent = msg;
+            h.insertBefore(div, h.firstChild);
+            if (h.children.length > 30) h.removeChild(h.lastChild);
+        }
+        
+        function lfsrNext() {
+            const fb = ((lfsr >> 7) ^ (lfsr >> 5)) & 1;
+            lfsr = ((lfsr << 1) | fb) & 0xFF;
+            if (lfsr === 0) lfsr = 170;
+            return lfsr;
+        }
+        
+        function actualizarLFSRVisual() {
+            for (let i = 0; i < 8; i++) {
+                document.getElementById(`bit${i}`).textContent = (lfsr >> i) & 1;
+            }
+            const bit7 = (lfsr >> 7) & 1;
+            const bit5 = (lfsr >> 5) & 1;
+            const fb = bit7 ^ bit5;
+            document.getElementById('lfsrOp').innerHTML = 
+                `bit[7]=${bit7} XOR bit[5]=${bit5} = <strong style="color: #fbbf24;">${fb}</strong> 
+                 → Nuevo bit[0] | Dirección generada: <strong>${hex(lfsr)}</strong>`;
+        }
+        
+        function actualizar() {
+            const info = estadosInfo[estado];
+            
+            // Estado actual
+            document.getElementById('estadoCard').style.borderColor = info.color;
+            document.getElementById('estadoNombre').textContent = info.nombre;
+            document.getElementById('estadoNombre').style.color = info.color;
+            document.getElementById('estadoNumero').textContent = `Estado ${estado}`;
+            document.getElementById('estadoDescripcion').innerHTML = info.desc;
+            
+            // Señales
+            document.getElementById('habRom').textContent = estado === 1 ? '1' : '0';
+            document.getElementById('estadoHabRom').textContent = estado === 1 ? 'ACTIVO' : 'Inactivo';
+            document.getElementById('estadoHabRom').style.background = estado === 1 ? '#3b82f6' : 'rgba(0,0,0,0.3)';
+            
+            document.getElementById('wrRam').textContent = estado === 2 ? '1' : '0';
+            document.getElementById('estadoWrRam').textContent = estado === 2 ? 'ACTIVO' : 'Inactivo';
+            document.getElementById('estadoWrRam').style.background = estado === 2 ? '#10b981' : 'rgba(0,0,0,0.3)';
+            
+            document.getElementById('habRam').textContent = (estado === 2 || estado === 3) ? '1' : '0';
+            document.getElementById('estadoHabRam').textContent = (estado === 2 || estado === 3) ? 'ACTIVO' : 'Inactivo';
+            document.getElementById('estadoHabRam').style.background = (estado === 2 || estado === 3) ? '#10b981' : 'rgba(0,0,0,0.3)';
+            
+            document.getElementById('habLfsr').textContent = estado === 2 ? '1' : '0';
+            document.getElementById('estadoHabLfsr').textContent = estado === 2 ? 'ACTIVO' : 'Inactivo';
+            document.getElementById('estadoHabLfsr').style.background = estado === 2 ? '#8b5cf6' : 'rgba(0,0,0,0.3)';
+            
+            // Datos
+            document.getElementById('dirRom').textContent = hex(dirROM);
+            document.getElementById('decRom').textContent = dirROM;
+            document.getElementById('dirROMComp').textContent = hex(dirROM);
+            
+            document.getElementById('dirRam').textContent = hex(dirRAM);
+            document.getElementById('decRam').textContent = dirRAM;
+            document.getElementById('dirRAMComp').textContent = hex(dirRAM);
+            
+            document.getElementById('dato').textContent = hex(dato);
+            document.getElementById('binDato').textContent = bin(dato);
+            
+            document.getElementById('progreso').textContent = `${dirROM}/256`;
+            document.getElementById('porcentaje').textContent = `${Math.round(dirROM/256*100)}%`;
+            
+            // Componentes flujo
+            document.getElementById('compFSM').className = 'componente-flujo activo';
+            document.getElementById('compROM').className = estado === 1 ? 'componente-flujo activo' : 'componente-flujo';
+            document.getElementById('compLFSR').className = estado === 2 ? 'componente-flujo activo' : 'componente-flujo';
+            document.getElementById('compRAM').className = (estado === 2 || estado === 3) ? 'componente-flujo activo' : 'componente-flujo';
+            
+            document.getElementById('valorROM').textContent = estado >= 1 ? hex(ROM[dirROM]) : '--';
+            document.getElementById('valorLFSR').textContent = estado === 2 ? hex(dirRAM) : '--';
+            document.getElementById('valorRAM').textContent = estado >= 2 ? hex(dato) : '--';
+            
+            document.getElementById('flecha1').className = estado === 1 ? 'flecha-flujo activa' : 'flecha-flujo';
+            document.getElementById('flecha2').className = estado === 2 ? 'flecha-flujo activa' : 'flecha-flujo';
+            
+            // RAM escritas
+            const escritas = RAM.filter(v => v !== 0).length;
+            document.getElementById('ramEscritas').textContent = escritas;
+            
+            renderMemoria();
+            actualizarLFSRVisual();
+        }
+        
+        function renderMemoria() {
+            const romDiv = document.getElementById('romCeldas');
+            const ramDiv = document.getElementById('ramCeldas');
+            
+            romDiv.innerHTML = '';
+            ramDiv.innerHTML = '';
+            
+            for (let i = 0; i < 256; i++) {
+                const celdaROM = document.createElement('div');
+                celdaROM.className = 'celda';
+                if ((estado === 1 || estado === 2) && i === dirROM) {
+                    celdaROM.className += ' activa';
+                    if (estado === 1) celdaROM.className += ' lectura';
+                }
+                celdaROM.style.backgroundColor = ROM[i] === 0 ? '#1e293b' : '#3b82f6';
+                celdaROM.style.color = '#fff';
+                celdaROM.innerHTML = `<div class="celda-addr">${hex(i)}</div>${hex(ROM[i])}`;
+                celdaROM.title = `ROM[${hex(i)}] = ${hex(ROM[i])} (${ROM[i]})`;
+                romDiv.appendChild(celdaROM);
+                
+                const celdaRAM = document.createElement('div');
+                celdaRAM.className = 'celda';
+                if ((estado === 2 || estado === 3) && i === dirRAM) {
+                    celdaRAM.className += ' activa';
+                    if (estado === 2) celdaRAM.className += ' escritura';
+                    if (estado === 3) celdaRAM.className += ' lectura';
+                }
+                celdaRAM.style.backgroundColor = RAM[i] === 0 ? '#1e293b' : '#10b981';
+                celdaRAM.style.color = '#fff';
+                celdaRAM.innerHTML = RAM[i] === 0 ? `<div class="celda-addr">${hex(i)}</div>--` : `<div class="celda-addr">${hex(i)}</div>${hex(RAM[i])}`;
+                celdaRAM.title = `RAM[${hex(i)}] = ${RAM[i] === 0 ? 'vacío' : hex(RAM[i]) + ' (' + RAM[i] + ')'}`;
+                ramDiv.appendChild(celdaRAM);
+            }
+        }
+        
+        function avanzar() {
+            switch(estado) {
+                case 0:
+                    estado = 1;
+                    log('🚀 Inicio de transferencia ROM → RAM', 'sistema');
+                    break;
+                case 1:
+                    dato = ROM[dirROM];
+                    log(`📖 Leer ROM[${hex(dirROM)}] = ${hex(dato)} (${dato})`, 'lectura');
+                    estado = 2;
+                    break;
+                case 2:
+                    dirRAM = lfsrNext();
+                    RAM[dirRAM] = dato;
+                    log(`✍️ Escribir RAM[${hex(dirRAM)}] = ${hex(dato)} | LFSR generó dirección aleatoria`, 'escritura');
+                    estado = 3;
+                    break;
+                case 3:
+                    const verificacion = RAM[dirRAM];
+                    log(`🔍 Verificar RAM[${hex(dirRAM)}] = ${hex(verificacion)} | ${verificacion === dato ? '✓ Correcto' : '✗ Error'}`, 'lectura');
+                    estado = 4;
+                    break;
+                case 4:
+                    if (dirROM < 255) {
+                        dirROM++;
+                        estado = 1;
+                    } else {
+                        estado = 0;
+                        ejecutando = false;
+                        document.getElementById('btnInicio').textContent = '▶ INICIAR';
+                        document.getElementById('btnInicio').className = 'btn-start';
+                        log('✅ Transferencia completa: 256 bytes transferidos exitosamente', 'sistema');
+                    }
+                    break;
+            }
+            actualizar();
+        }
+        
+        function loop() {
+            if (!ejecutando) return;
+            avanzar();
+            timer = setTimeout(loop, velocidad);
+        }
+        
+        function toggleEjecucion() {
+            ejecutando = !ejecutando;
+            const btn = document.getElementById('btnInicio');
+            if (ejecutando) {
+                btn.textContent = '⏸ PAUSAR';
+                btn.className = 'btn-stop';
+                loop();
+            } else {
+                btn.textContent = '▶ CONTINUAR';
+                btn.className = 'btn-start';
+                clearTimeout(timer);
+            }
+        }
+        
+        function reiniciar() {
+            ejecutando = false;
+            clearTimeout(timer);
+            estado = 0;
+            dirROM = 0;
+            dirRAM = 0;
+            dato = 0;
+            lfsr = 170;
+            RAM = new Array(256).fill(0);
+            document.getElementById('btnInicio').textContent = '▶ INICIAR';
+            document.getElementById('btnInicio').className = 'btn-start';
+            log('🔄 Sistema reiniciado', 'sistema');
+            actualizar();
+        }
+        
+        // Inicializar
+        actualizar();
+        log('✅ Sistema listo - Presiona INICIAR para comenzar', 'sistema');
+    </script>
+</body>
+</html>
